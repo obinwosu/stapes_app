@@ -249,15 +249,14 @@ function phrase(){
   chime(t, 329.6, .07); chime(t + 1.68, 293.7, .07);
 }
 function startMusic(){
-  $('song').classList.add('up'); try { window.spot && !window.spotPlaying && window.spot.resume(); } catch (e) {}
-  if (window.spotPlaying || !ac) return;
+  if (!ac) return;
   master.gain.cancelScheduledValues(ac.currentTime);
   master.gain.setValueAtTime(.0001, ac.currentTime);
   master.gain.exponentialRampToValueAtTime(muted ? .0001 : .8, ac.currentTime + 2);
   phrase(); clearInterval(loop); loop = setInterval(phrase, 3600);
   $('sound').hidden = false;
 }
-function stopMusic(){ $('song').classList.remove('up'); try { window.spot && window.spot.pause(); } catch (e) {} window.spotPlaying = false; if (!ac) return; clearInterval(loop); master.gain.setTargetAtTime(.0001, ac.currentTime, .1); }
+function stopMusic(){ if (!ac) return; clearInterval(loop); master.gain.setTargetAtTime(.0001, ac.currentTime, .1); }
 $('sound').addEventListener('click', () => {
   muted = !muted; $('sound').textContent = muted ? 'Sound off' : 'Sound on'; $('sound').setAttribute('aria-pressed', String(!muted));
   if (master) master.gain.setTargetAtTime(muted ? .0001 : .8, ac.currentTime, .2);
@@ -276,15 +275,15 @@ function reset(){
   flapPivot.position.set(0, H/2, 0.06); flapPivot.rotation.set(0, 0, 0);
   seal.position.set(0, H/2 - H*0.53, 0.12); seal.rotation.set(0, 0, 0); seal.scale.set(1, 1, 1); seal.visible = true;
   env.add(card); card.position.set(0, -0.06, 0); card.rotation.set(0, 0, Math.PI); /* tucked in upside down, so the flip leaves it upright */ hinge.rotation.x = 0;
-  resetBurst(); emitRate = 0; stopMusic();
+  resetBurst(); emitRate = 0; /* the music keeps playing through replays */
   hint('Tap the seal to open'); $('help').hidden = $('again').hidden = true; $('tap').hidden = false;
 }
 
 function play(){
   if (phase !== 'idle') return;
   phase = 'intro'; $('tap').hidden = true; hint('');
-  unlockAudio(); try { window.spot && window.spot.play(); } catch (e) {}
-  if (reduce){ env.rotation.set(0, 0, Math.PI); env.position.y = ENVY; flapPivot.rotation.x = -Math.PI + .05; flapPivot.position.z = -.06; seal.visible = false; scene.attach(card); startMusic(); phase = 'scrub'; goal = prog = 2; $('help').hidden = false; return; }
+  try { if (!window.spotPlaying && window.spot) window.spot.play(); } catch (e) {} $('song').classList.add('up');
+  if (reduce){ env.rotation.set(0, 0, Math.PI); env.position.y = ENVY; flapPivot.rotation.x = -Math.PI + .05; flapPivot.position.z = -.06; seal.visible = false; scene.attach(card); phase = 'scrub'; goal = prog = 2; $('help').hidden = false; return; }
   gsap.timeline()
   // seal rips off
     .to(seal.rotation, {x:-0.9, y:0.3, duration:.25, ease:'power2.out'})
@@ -309,7 +308,7 @@ function play(){
     .call(() => { emit(160); emitRate = 220; })
   // the card slips halfway out and the music begins
     .to(card.position, {y:PULL0, duration:.9, ease:'power2.out'})
-    .call(() => { emitRate = 25; startMusic(); }, null, '<0.3')
+    .call(() => { emitRate = 25; }, null, '<0.3')
     .call(() => { emitRate = 0; scene.attach(card); phase = 'auto'; goal = prog = P0;
       // the card drops the rest of the way out and turns right side up by itself
       const o = {v:P0}; gsap.to(o, {v:2, duration:2.4, ease:'power1.inOut', onUpdate:() => { prog = goal = o.v; }, onComplete:() => { phase = 'scrub'; $('help').hidden = false; }});
