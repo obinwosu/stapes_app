@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Merry Christmas, Pete</title>
-<meta name="claude:search" content="An interactive digital Christmas thank-you card. A white envelope with a red wax seal sits in falling snow; tapping rips the seal, opens the flap, turns the envelope over and shakes out snow and a thank-you card. Swiping pulls the card out, then opens it at the pace of the swipe, zooming in on a beating cartoon heart and a handwritten note inside, with a link to play a song. Similar to an animated e-card or greeting card.">
+<meta name="claude:search" content="An interactive digital Christmas thank-you card. A white envelope with a red wax seal sits in falling snow; tapping rips the seal, opens the flap, turns the envelope over and shakes out snow and a thank-you card. Swiping pulls the card out, then opens it at the pace of the swipe, zooming in on two cartoon fists bumping and a handwritten note inside, with a link to play a song. Similar to an animated e-card or greeting card.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -137,31 +137,37 @@ const coverTex = tex(TW, TH, (g, w, h) => {
   g.fillStyle = '#1d2430'; g.textAlign = 'center'; g.font = 'italic 112px "Instrument Serif", Georgia, serif'; g.fillText('Merry X-Mas', w/2, h*.56);
   g.fillStyle = '#b3121b'; g.font = '500 30px Inter, sans-serif'; g.fillText('For Pete · Christmas 2026', w/2, h*.7);
 }, false, 1.4);
-// top inside panel: a cartoon heart beating (redrawn every frame once the card is open)
+// top inside panel: two cartoon fists bumping (redrawn every frame once the card is open)
 let sceneT = 0;
-function heartPath(g, s){ g.beginPath(); g.moveTo(0, s * .32); g.bezierCurveTo(-s * .1, s * .22, -s * .62, -s * .02, -s * .5, -s * .36); g.bezierCurveTo(-s * .4, -s * .62, -s * .08, -s * .62, 0, -s * .36); g.bezierCurveTo(s * .08, -s * .62, s * .4, -s * .62, s * .5, -s * .36); g.bezierCurveTo(s * .62, -s * .02, s * .1, s * .22, 0, s * .32); g.closePath(); }
+const LIGHT = ['#e3a77c', '#d39468', '#9c6a45', '#cf9268'], DARK = ['#43271a', '#523222', '#24130a', '#361f13'];
+function fist(g, sleeve, k){ // k: skin colours // drawn facing right, knuckles at +x
+  g.fillStyle = sleeve; g.beginPath(); g.roundRect ? g.roundRect(-330, -62, 200, 124, 18) : g.rect(-330, -62, 200, 124); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(-150, -62, 18, 124); // cuff
+  g.fillStyle = k[0]; g.beginPath(); g.roundRect ? g.roundRect(-150, -58, 64, 116, 20) : g.rect(-150, -58, 64, 116); g.fill(); // wrist
+  g.beginPath(); g.roundRect ? g.roundRect(-110, -92, 170, 176, 46) : g.rect(-110, -92, 170, 176); g.fill(); // fist
+  g.fillStyle = k[1]; [-62, -20, 22, 62].forEach(y => { g.beginPath(); g.ellipse(44, y * .95, 30, 24, 0, 0, 7); g.fill(); }); // knuckles
+  g.strokeStyle = k[2]; g.lineWidth = 6; g.lineCap = 'round';
+  [-41, 1, 43].forEach(y => { g.beginPath(); g.moveTo(10, y); g.lineTo(58, y); g.stroke(); }); // finger creases
+  g.fillStyle = k[3]; g.beginPath(); g.roundRect ? g.roundRect(-86, 46, 112, 40, 20) : g.rect(-86, 46, 112, 40); g.fill(); // thumb
+  g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.ellipse(-40, -66, 46, 14, -.1, 0, 7); g.fill(); // highlight
+}
 const photoTex = tex(TW, TH, (g, w, h) => {
   const t = sceneT;
   g.fillStyle = '#ffffff'; g.fillRect(0,0,w,h);
   const px = 50, py = 50, pw = w - 100, ph = h - 100;
   g.save(); g.beginPath(); g.rect(px, py, pw, ph); g.clip();
-  const bg = g.createLinearGradient(0, py, 0, py + ph); bg.addColorStop(0, '#ffc9d6'); bg.addColorStop(1, '#ff9db4');
+  const bg = g.createLinearGradient(0, py, 0, py + ph); bg.addColorStop(0, '#ffd36b'); bg.addColorStop(1, '#ffad3b');
   g.fillStyle = bg; g.fillRect(px, py, pw, ph);
-  // lub-dub: two quick beats, then a rest
-  const c = (t * 1.1) % 1, pulse = Math.exp(-(((c - .08) / .05) ** 2)) * .14 + Math.exp(-(((c - .26) / .05) ** 2)) * .09;
-  const cx = w/2, cy = py + ph * .52, size = ph * .78 * (1 + pulse);
-  const halo = g.createRadialGradient(cx, cy, 10, cx, cy, size * .9);
-  halo.addColorStop(0, `rgba(255,90,120,${.25 + pulse * 2})`); halo.addColorStop(1, 'rgba(255,90,120,0)');
-  g.fillStyle = halo; g.fillRect(px, py, pw, ph);
-  g.save(); g.translate(cx, cy);
-  g.fillStyle = '#e8253f'; heartPath(g, size); g.fill();
-  g.lineWidth = 10; g.strokeStyle = '#b5162d'; g.stroke();
-  g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(-size * .27, -size * .33, size * .07, size * .12, -.6, 0, 7); g.fill();
-  g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.arc(-size * .15, -size * .43, size * .025, 0, 7); g.fill();
-  g.restore();
-  // little hearts drifting up on each beat
-  for (let i = 0; i < 6; i++){ const p = (t * .22 + i / 6) % 1, x = px + pw * (.12 + .76 * ((i * .37) % 1)) + Math.sin(t * 1.5 + i) * 14, y = py + ph * (1 - p);
-    g.save(); g.globalAlpha = Math.sin(p * Math.PI) * .7; g.translate(x, y); g.fillStyle = '#ff6d86'; heartPath(g, 40 + (i % 3) * 12); g.fill(); g.restore(); }
+  // cycle: wind up, bump, hold, pull back
+  const c = (t / 2.4) % 1;
+  const k = c < .4 ? Math.pow(c / .4, 2.2) : c < .62 ? 1 : 1 - smooth((c - .62) / .38);
+  const squash = c >= .4 && c < .5 ? Math.sin((c - .4) / .1 * Math.PI) : 0;
+  const gap = 360 * (1 - k) + 4, cx = w/2, cy = py + ph * .5, sc = .95;
+  // impact burst
+  if (c > .4 && c < .66){ const p = (c - .4) / .26; g.strokeStyle = `rgba(255,255,255,${1 - p})`; g.lineWidth = 10; g.lineCap = 'round';
+    for (let i = 0; i < 10; i++){ const an = i / 10 * Math.PI * 2, r0 = 70 + p * 90, r1 = r0 + 50; g.beginPath(); g.moveTo(cx + Math.cos(an) * r0, cy + Math.sin(an) * r0); g.lineTo(cx + Math.cos(an) * r1, cy + Math.sin(an) * r1); g.stroke(); } }
+  g.save(); g.translate(cx - gap / 2 - 62 * sc, cy); g.scale(sc * (1 - squash * .06), sc * (1 + squash * .05)); fist(g, '#2f6b4f', LIGHT); g.restore();
+  g.save(); g.translate(cx + gap / 2 + 62 * sc, cy); g.scale(-sc * (1 - squash * .06), sc * (1 + squash * .05)); fist(g, '#2b3f7a', DARK); g.restore();
   g.restore();
 }, true, 1.4);
 const paintPhoto = texs[texs.length - 1];
