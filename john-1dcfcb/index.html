@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merry Christmas, John</title>
+<meta name="claude:search" content="An interactive digital Christmas thank-you card. A white envelope with a red wax seal sits in falling snow; tapping rips the seal, opens the flap, turns the envelope over and shakes out snow and a thank-you card. Swiping pulls the card out, then opens it at the pace of the swipe, zooming in on a glowing snowy cabin and a handwritten note inside, with a soft carol playing. Similar to an animated e-card or greeting card.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--night:#0b1220;--snow:#eef3fa}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--night);color:var(--snow);font:16px/1.55 Inter,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none}
+#hint{position:fixed;left:0;right:0;bottom:max(28px,env(safe-area-inset-bottom));margin:0;text-align:center;font-size:15px;opacity:.85;pointer-events:none;animation:pulse 2.4s ease-in-out infinite;transition:opacity .5s}
+@keyframes pulse{50%{opacity:.4}}
+#tap{position:fixed;inset:0;background:none;border:0;opacity:0}
+#tap:focus-visible{outline:2px solid #fff;outline-offset:-6px;opacity:1}
+.pill{position:fixed;height:44px;padding:0 18px;border-radius:22px;border:1px solid #ffffff30;background:#1a2233;color:var(--snow);font-size:14px;box-shadow:0 4px 14px #0006}
+#sound{top:14px;right:14px}
+#help{left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 40px)}
+#again{top:14px;left:14px}
+#song{bottom:calc(max(28px,env(safe-area-inset-bottom)) + 96px);left:50%;transform:translateX(-50%);display:flex;align-items:center;text-decoration:none;white-space:nowrap}#song[hidden]{display:none}
+</style>
+<canvas id="stage"></canvas>
+<button id="tap" aria-label="Open the envelope"></button>
+<p id="hint">Tap the seal to open</p>
+<button id="sound" class="pill" aria-pressed="true" hidden>Sound on</button>
+<button id="help" class="pill" hidden>Do it for me</button>
+<button id="again" class="pill" hidden>Play again</button>
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const smooth = x => x * x * (3 - 2 * x);
+
+// ---------- renderer / scene ----------
+const canvas = $('stage');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1220);
+scene.fog = new THREE.Fog(0x0b1220, 9, 22);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
+const TAN = Math.tan(THREE.MathUtils.degToRad(20)) * 2;
+scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+const key = new THREE.DirectionalLight(0xffffff, 0.5); key.position.set(2.5, 3, 6); scene.add(key);
+const rim = new THREE.DirectionalLight(0x9fb8ff, 0.22); rim.position.set(-4, -2, 3); scene.add(rim);
+
+function fit(){
+  const w = innerWidth, h = innerHeight, a = w / h;
+  renderer.setSize(w, h, false);
+  camera.aspect = a; camera.updateProjectionMatrix();
+  camera.position.set(0, 0, Math.max(4.6 / (TAN * a), 6.2 / TAN));
+}
+addEventListener('resize', fit); fit();
+
+// ---------- canvas textures (redrawn once the handwriting font loads) ----------
+const texs = [];
+function tex(w, h, draw, turn, res = 1){ // res > 1 draws at higher resolution for crisp text
+  const c = document.createElement('canvas'); c.width = Math.round(w * res); c.height = Math.round(h * res);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
+  if (turn){ t.center.set(.5, .5); t.rotation = Math.PI; }
+  const paint = () => { const g = c.getContext('2d'); g.setTransform(res, 0, 0, res, 0, 0); draw(g, w, h); t.needsUpdate = true; };
+  paint(); texs.push(paint); return t;
+}
+const dotTex = tex(64, 64, (g, w) => { const r = g.createRadialGradient(32,32,0,32,32,32); r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(.4,'rgba(255,255,255,.7)'); r.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0,0,w,w); });
+// six-armed snowflakes with little side branches, a few designs
+const flakeTexs = [0, 1, 2].map(v => tex(128, 128, (g) => {
+  g.clearRect(0,0,128,128); g.translate(64, 64); g.strokeStyle = '#fff'; g.lineCap = 'round';
+  g.shadowColor = 'rgba(255,255,255,.8)'; g.shadowBlur = 4;
+  for (let a = 0; a < 6; a++){
+    g.save(); g.rotate(a * Math.PI / 3);
+    g.lineWidth = 5; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -54); g.stroke();
+    g.lineWidth = 4;
+    [[-20, 14 + v * 4], [-36, 11 - v * 2], [-48, 7]].forEach(([y, l]) => { g.beginPath(); g.moveTo(-l, y - l); g.lineTo(0, y); g.lineTo(l, y - l); g.stroke(); });
+    g.restore();
+  }
+  if (v === 2){ g.lineWidth = 4; g.beginPath(); for (let a = 0; a < 7; a++){ const r = 16, x = Math.sin(a * Math.PI / 3) * r, y = -Math.cos(a * Math.PI / 3) * r; a ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+  g.setTransform(1,0,0,1,0,0);
+}));
+const flakeTex = flakeTexs[0];
+
+// ---------- envelope ----------
+const W = 3.2, H = 2.1;
+const env = new THREE.Group(); scene.add(env);
+const paperMat = c => new THREE.MeshStandardMaterial({color:c, roughness:.85, side:THREE.DoubleSide});
+const back = new THREE.Mesh(new THREE.PlaneGeometry(W, H), paperMat(0xe6e8ec)); back.position.z = -0.03; env.add(back);
+const FH = H * 0.86;
+const frontTex = tex(640, Math.round(640 * FH / W), (g, w, h) => {
+  g.fillStyle = '#fbfbfa'; g.fillRect(0,0,w,h);
+  g.strokeStyle = 'rgba(20,30,50,.08)'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(0,h); g.lineTo(w/2,h*.38); g.lineTo(w,h); g.stroke();
+  g.beginPath(); g.moveTo(0,0); g.lineTo(w*.42,h*.46); g.moveTo(w,0); g.lineTo(w*.58,h*.46); g.stroke();
+});
+const front = new THREE.Mesh(new THREE.PlaneGeometry(W, FH), new THREE.MeshStandardMaterial({map:frontTex, roughness:.85, side:THREE.DoubleSide}));
+front.position.set(0, -H/2 + FH/2, 0.04); env.add(front);
+const flapShape = new THREE.Shape();
+flapShape.moveTo(-W/2, 0); flapShape.lineTo(W/2, 0); flapShape.lineTo(0.22, -H*0.53); flapShape.quadraticCurveTo(0, -H*0.6, -0.22, -H*0.53); flapShape.closePath();
+const flapPivot = new THREE.Group(); env.add(flapPivot);
+flapPivot.add(new THREE.Mesh(new THREE.ShapeGeometry(flapShape), paperMat(0xf3f4f6)));
+
+const seal = new THREE.Group();
+const waxMat = new THREE.MeshStandardMaterial({color:0xb3121b, roughness:.38, metalness:.05});
+const waxDark = new THREE.MeshStandardMaterial({color:0x8a0d14, roughness:.45});
+const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.07, 48), waxMat); disc.rotation.x = Math.PI/2; seal.add(disc);
+const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.026, 12, 48), waxDark); ring.position.z = 0.04; seal.add(ring);
+for (let i = 0; i < 6; i++){ const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.02), waxDark); arm.rotation.z = i * Math.PI / 3; arm.position.z = 0.04; seal.add(arm); }
+env.add(seal);
+
+// ---------- the card: folds at the top, photo inside the top, handwriting on the bottom ----------
+const LW = W * 0.88, CH = H * 0.88, TW = 1024, TH = Math.round(1024 * CH / LW);
+const coverTex = tex(TW, TH, (g, w, h) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0,0,w,h);
+  g.strokeStyle = 'rgba(179,18,27,.6)'; g.lineWidth = 4; g.strokeRect(34,34,w-68,h-68);
+  g.fillStyle = '#1d2430'; g.textAlign = 'center'; g.font = 'italic 112px "Instrument Serif", Georgia, serif'; g.fillText('Thank you', w/2, h*.56);
+  g.fillStyle = '#b3121b'; g.font = '500 30px Inter, sans-serif'; g.fillText('For John · Christmas 2026', w/2, h*.7);
+}, false, 1.4);
+// top inside panel: a snowy cabin with a warm window glowing in the dark (redrawn every frame once open)
+let sceneT = 0;
+const panelFlakes = Array.from({length:60}, (_, i) => [Math.random(), Math.random(), .4 + Math.random() * .8, 2 + Math.random() * 3]);
+const photoTex = tex(TW, TH, (g, w, h) => {
+  const t = sceneT;
+  g.fillStyle = '#ffffff'; g.fillRect(0,0,w,h);
+  const px = 50, py = 50, pw = w - 100, ph = h - 100;
+  g.save(); g.beginPath(); g.rect(px, py, pw, ph); g.clip();
+  const sky = g.createLinearGradient(0, py, 0, py + ph); sky.addColorStop(0, '#0d1530'); sky.addColorStop(1, '#2a3560');
+  g.fillStyle = sky; g.fillRect(px, py, pw, ph);
+  for (let i = 0; i < 50; i++){ const sx = px + (i * 137.5 % pw), sy = py + (i * 71.3 % (ph * .55)); g.fillStyle = `rgba(255,255,255,${.25 + .45 * Math.abs(Math.sin(t * .8 + i))})`; g.fillRect(sx, sy, 3, 3); }
+  // distant hills
+  g.fillStyle = '#c9d2e6'; g.beginPath(); g.moveTo(px, py + ph * .72); g.quadraticCurveTo(px + pw * .3, py + ph * .58, px + pw * .6, py + ph * .7); g.quadraticCurveTo(px + pw * .85, py + ph * .78, px + pw, py + ph * .66); g.lineTo(px + pw, py + ph); g.lineTo(px, py + ph); g.fill();
+  g.fillStyle = '#e9edf6'; g.beginPath(); g.ellipse(w/2, py + ph + 100, pw * .75, 140, 0, 0, 7); g.fill();
+  // cabin
+  const cx = w/2, gy = py + ph - 46, cw = 300, chh = 170;
+  const flick = .85 + .1 * Math.sin(t * 7) + .05 * Math.sin(t * 13.3);
+  const glow = g.createRadialGradient(cx, gy - 70, 10, cx, gy - 40, 340);
+  glow.addColorStop(0, `rgba(255,200,110,${.55 * flick})`); glow.addColorStop(1, 'rgba(255,200,110,0)');
+  g.fillStyle = glow; g.fillRect(px, py, pw, ph);
+  g.fillStyle = '#2a2140'; g.fillRect(cx - cw/2, gy - chh, cw, chh);
+  g.fillRect(cx + 70, gy - chh - 120, 34, 90); // chimney
+  g.fillStyle = '#1e1832'; g.beginPath(); g.moveTo(cx - cw/2 - 34, gy - chh + 6); g.lineTo(cx, gy - chh - 120); g.lineTo(cx + cw/2 + 34, gy - chh + 6); g.fill();
+  g.fillStyle = '#f4f7fc'; g.beginPath(); g.moveTo(cx - cw/2 - 40, gy - chh + 8); g.lineTo(cx, gy - chh - 128); g.lineTo(cx + cw/2 + 40, gy - chh + 8); g.lineTo(cx + cw/2 + 20, gy - chh - 6); g.lineTo(cx, gy - chh - 106); g.lineTo(cx - cw/2 - 20, gy - chh - 6); g.fill();
+  [[-70, 0], [70, 0]].forEach(([dx]) => { g.fillStyle = `rgba(255,${190 + 20 * flick | 0},100,${flick})`; g.fillRect(cx + dx - 34, gy - chh + 46, 68, 62); g.fillStyle = '#2a2140'; g.fillRect(cx + dx - 2, gy - chh + 46, 4, 62); g.fillRect(cx + dx - 34, gy - chh + 75, 68, 4); });
+  g.fillStyle = '#3a2d55'; g.fillRect(cx - 26, gy - 92, 52, 92);
+  // snowy ground with light spilling onto it
+  const spill = g.createRadialGradient(cx, gy, 10, cx, gy, 240); spill.addColorStop(0, `rgba(255,210,140,${.45 * flick})`); spill.addColorStop(1, 'rgba(255,210,140,0)');
+  g.fillStyle = spill; g.fillRect(px, gy - 20, pw, ph);
+  // gentle snowfall
+  g.fillStyle = 'rgba(255,255,255,.9)';
+  panelFlakes.forEach(([fx, fy, sp, r]) => { const y = py + ((fy + t * sp * .08) % 1) * ph, x = px + fx * pw + Math.sin(t + fy * 9) * 12; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); });
+  g.restore();
+}, true, 1.4);
+const paintPhoto = texs[texs.length - 1];
+const NOTE = {
+  to: 'Dear John,',
+  body: 'Merry Christmas! It’s hard to succinctly describe my gratitude for you. For years, I have longed for relationship with a godly, faithful man in this career who might serve as a guide on how to do this work well. The Lord has given me parts of that exemplary mentor in different people, here and there, along the way. But, in you, He has given me the full thing, complete and whole, of the highest grade and value. Thank you for your patience, your kindness, your thoughtfulness, your honesty. Thank you for your faithfulness. It shines an enduring light in the dark.',
+  close: 'All the best,', from: 'Obi'
+};
+const noteTex = tex(TW, TH, (g, w, h) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0,0,w,h);
+  g.fillStyle = '#1f2a44'; g.textAlign = 'left';
+  const mx = 64, maxW = w - mx * 2;
+  // wrap the note, shrinking the handwriting until greeting, body and sign-off all fit
+  let size = 52, lines;
+  const wrap = () => { const out = [], words = NOTE.body.split(' '); let l = ''; for (const wd of words){ const tst = l ? l + ' ' + wd : wd; if (g.measureText(tst).width > maxW && l){ out.push(l); l = wd; } else l = tst; } out.push(l); return out; };
+  for (;;){ g.font = `500 ${size}px Caveat, cursive`; lines = wrap(); if ((lines.length + 4.4) * size * 1.12 + 80 <= h || size < 24) break; size -= 1; }
+  const lh = size * 1.12; let y = 46 + size;
+  g.fillText(NOTE.to, mx, y); y += lh * 1.3;
+  lines.forEach(l => { g.fillText(l, mx, y); y += lh; });
+  g.textAlign = 'right'; y += lh * .4;
+  g.fillText(NOTE.close, w - mx, y); g.fillText(NOTE.from, w - mx, y + lh);
+}, false, 1.6);
+const white = new THREE.MeshStandardMaterial({color:0xffffff, roughness:.85});
+const card = new THREE.Group();
+const base = new THREE.Mesh(new THREE.BoxGeometry(LW, CH, 0.008), [white, white, white, white, new THREE.MeshStandardMaterial({map:noteTex, roughness:.85}), white]);
+card.add(base);
+const hinge = new THREE.Group(); hinge.position.set(0, CH/2, 0.012); card.add(hinge);
+const cover = new THREE.Mesh(new THREE.BoxGeometry(LW, CH, 0.008), [white, white, white, white, new THREE.MeshStandardMaterial({map:coverTex, roughness:.8}), new THREE.MeshStandardMaterial({map:photoTex, roughness:.8})]);
+cover.position.y = -CH/2; hinge.add(cover);
+document.fonts && document.fonts.ready.then(() => Promise.all(['56px Caveat', 'italic 112px "Instrument Serif"', '30px Inter'].map(f => document.fonts.load(f)))).then(() => texs.forEach(p => p()));
+
+// ---------- snow ----------
+const AMB = 520, amb = new Float32Array(AMB * 3), ambV = new Float32Array(AMB);
+for (let i = 0; i < AMB; i++){ amb[i*3] = (Math.random()-.5)*16; amb[i*3+1] = (Math.random()-.5)*14; amb[i*3+2] = (Math.random()-.5)*8 - 1; ambV[i] = .25 + Math.random()*.45; }
+const ambGeo = new THREE.BufferGeometry(); ambGeo.setAttribute('position', new THREE.BufferAttribute(amb, 3));
+// split the falling snow into four groups: tiny distant dots plus three flake designs
+const Q = AMB / 4;
+[dotTex, ...flakeTexs].forEach((m, k) => {
+  const pts = new THREE.Points(ambGeo, new THREE.PointsMaterial({map:m, size:k ? .28 : .07, transparent:true, depthWrite:false, opacity:k ? .9 : .7}));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', ambGeo.attributes.position); g.setDrawRange(k * Q, Q);
+  pts.geometry = g; scene.add(pts);
+});
+const BN = 700, bp = new Float32Array(BN * 3), bv = new Float32Array(BN * 3);
+const resetBurst = () => { for (let i = 0; i < BN; i++){ bp[i*3+1] = -999; bv[i*3] = bv[i*3+1] = bv[i*3+2] = 0; } };
+resetBurst();
+const bGeo = new THREE.BufferGeometry(); bGeo.setAttribute('position', new THREE.BufferAttribute(bp, 3));
+scene.add(new THREE.Points(bGeo, new THREE.PointsMaterial({map:flakeTex, size:.16, transparent:true, depthWrite:false})));
+let next = 0, emitRate = 0, emitAcc = 0;
+const mouth = new THREE.Vector3();
+function emit(n){
+  env.localToWorld(mouth.set(0, H/2, 0.1));
+  for (let k = 0; k < n; k++){
+    const i = next; next = (next + 1) % BN;
+    bp[i*3] = mouth.x + (Math.random()-.5) * W * .85; bp[i*3+1] = mouth.y + (Math.random()-.5) * .1; bp[i*3+2] = mouth.z + Math.random() * .4;
+    bv[i*3] = (Math.random()-.5) * 1.4; bv[i*3+1] = -(.6 + Math.random() * 2.2); bv[i*3+2] = Math.random() * 1.2;
+  }
+}
+
+// ---------- music: soft synth chimes; the tap unlocks audio on iPhone, it plays when the card appears ----------
+let ac = null, master = null, loop = null, muted = false;
+function unlockAudio(){
+  try{
+    if (!ac){
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain(); master.gain.value = .0001; master.connect(ac.destination);
+      const d = ac.createDelay(); d.delayTime.value = .33; const fb = ac.createGain(); fb.gain.value = .3;
+      master.connect(d); d.connect(fb); fb.connect(d); d.connect(ac.destination);
+    }
+    ac.resume();
+  } catch (e) {}
+}
+function chime(t, f, v){
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine'; o.frequency.value = f;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + 2.6);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 2.7);
+}
+// "Silent Night" (Gruber, 1818, public domain), played on soft chimes
+const N = {C4:261.6,D4:293.7,E4:329.6,F4:349.2,G4:392,A4:440,B4:493.9,C5:523.3,D5:587.3,E5:659.3,F5:698.5};
+const TUNE = 'G4 3 A4 1 G4 2 E4 6 G4 3 A4 1 G4 2 E4 6 D5 4 D5 2 B4 6 C5 4 C5 2 G4 6 A4 4 A4 2 C5 3 B4 1 A4 2 G4 3 A4 1 G4 2 E4 6 A4 4 A4 2 C5 3 B4 1 A4 2 G4 3 A4 1 G4 2 E4 6 D5 4 D5 2 F5 3 D5 1 B4 2 C5 6 E5 6 C5 3 G4 1 E4 2 G4 3 F4 1 D4 2 C4 12'.split(' ');
+const EIGHTH = .3, BASS = [130.8, 98, 130.8, 98, 87.3, 130.8, 87.3, 130.8, 98, 130.8, 130.8, 98];
+const SONG_LEN = 144 * EIGHTH + 3;
+function phrase(){
+  let t = ac.currentTime + .05, beat = 0;
+  for (let i = 0; i < TUNE.length; i += 2){ chime(t + beat * EIGHTH, N[TUNE[i]], .12); beat += +TUNE[i + 1]; }
+  BASS.forEach((f, i) => chime(t + i * 12 * EIGHTH, f, .06));
+}
+function startMusic(){
+  if (!ac) return;
+  master.gain.cancelScheduledValues(ac.currentTime);
+  master.gain.setValueAtTime(.0001, ac.currentTime);
+  master.gain.exponentialRampToValueAtTime(muted ? .0001 : .8, ac.currentTime + 2);
+  phrase(); clearInterval(loop); loop = setInterval(phrase, SONG_LEN * 1000);
+  $('sound').hidden = false;
+}
+function stopMusic(){ if (!ac) return; clearInterval(loop); master.gain.setTargetAtTime(.0001, ac.currentTime, .1); }
+$('sound').addEventListener('click', () => {
+  muted = !muted; $('sound').textContent = muted ? 'Sound off' : 'Sound on'; $('sound').setAttribute('aria-pressed', String(!muted));
+  if (master) master.gain.setTargetAtTime(muted ? .0001 : .8, ac.currentTime, .2);
+});
+
+// ---------- phases: idle → intro → pull (swipe out) → turn → open (swipe opens + zooms) → done ----------
+let phase = 'idle', goal = 0, prog = 0;
+const PULL0 = H/2 - 0.1, PULL1 = H/2 + CH/2 + 0.35;
+const START = new THREE.Vector3(0, 0.1, 0.9);
+function hint(t){ $('hint').textContent = t; $('hint').style.opacity = t ? '' : 0; }
+
+function reset(){
+  gsap.globalTimeline.clear();
+  phase = 'idle'; goal = prog = 0;
+  env.position.set(0, 0, 0); env.rotation.set(-0.12, 0, 0); env.scale.set(1, 1, 1); env.visible = true;
+  flapPivot.position.set(0, H/2, 0.06); flapPivot.rotation.set(0, 0, 0);
+  seal.position.set(0, H/2 - H*0.53, 0.12); seal.rotation.set(0, 0, 0); seal.scale.set(1, 1, 1); seal.visible = true;
+  env.add(card); card.position.set(0, -0.06, 0); card.rotation.set(0, 0, 0); hinge.rotation.x = 0;
+  resetBurst(); emitRate = 0; stopMusic();
+  hint('Tap the seal to open'); $('help').hidden = $('again').hidden = true; $('tap').hidden = false;
+}
+
+function play(){
+  if (phase !== 'idle') return;
+  phase = 'intro'; $('tap').hidden = true; hint('');
+  unlockAudio();
+  if (reduce){ env.rotation.set(0, 0, Math.PI); env.position.y = ENVY; flapPivot.rotation.x = -Math.PI + .05; flapPivot.position.z = -.06; seal.visible = false; scene.attach(card); startMusic(); phase = 'scrub'; goal = prog = 2; $('help').hidden = false; return; }
+  gsap.timeline()
+  // seal rips off
+    .to(seal.rotation, {x:-0.9, y:0.3, duration:.25, ease:'power2.out'})
+    .to(seal.position, {y:'+=0.6', z:1.4, x:0.8, duration:.45, ease:'power2.in'}, '>-0.05')
+    .to(seal.rotation, {z:2, duration:.45, ease:'power1.in'}, '<')
+    .to(seal.scale, {x:.01, y:.01, z:.01, duration:.45, ease:'power2.in', onComplete:() => seal.visible = false}, '<')
+  // flap flips open and folds back behind
+    .to(flapPivot.rotation, {x:-Math.PI + 0.05, duration:.75, ease:'power2.inOut'}, '-=0.2')
+    .to(flapPivot.position, {z:-0.06, duration:.2}, '>-0.2')
+    .to(card.position, {y:'+=0.18', duration:.5, ease:'power2.out'}, '-=0.2')
+  // spread it open
+    .to(env.scale, {x:1.07, y:.96, duration:.22, yoyo:true, repeat:1, ease:'sine.inOut'})
+    .to(env.rotation, {x:0, duration:.4}, '<')
+  // turn it over
+    .to(env.rotation, {z:Math.PI, y:0.25, duration:1.1, ease:'power3.inOut'}, '+=0.15')
+    .to(env.position, {y:1.55, duration:1.1, ease:'power3.inOut'}, '<')
+    .to(env.rotation, {y:0, duration:.4}, '>-0.2')
+  // shake: snow pours out
+    .call(() => { emitRate = 90; })
+    .to(env.rotation, {keyframes:[{z:Math.PI+.16},{z:Math.PI-.16},{z:Math.PI+.12},{z:Math.PI-.12},{z:Math.PI+.06},{z:Math.PI}], duration:.75, ease:'none'})
+    .to(env.position, {keyframes:[{y:1.7},{y:1.45},{y:1.65},{y:1.5},{y:1.55}], duration:.75, ease:'none'}, '<')
+    .call(() => { emit(160); emitRate = 220; })
+  // the card slips halfway out and the music begins
+    .to(card.position, {y:PULL0, duration:.9, ease:'power2.out'})
+    .call(() => { emitRate = 25; startMusic(); }, null, '<0.3')
+    .call(() => { emitRate = 0; scene.attach(card); phase = 'scrub'; goal = prog = P0; $('help').hidden = false; }, null, '+=0.6');
+}
+
+// After the shake, one scroll position P drives everything, both ways:
+//   P = -1  card tucked back inside   P = 1  card fully out
+//   P = 2   card turned upright, envelope gone   P = 3  card open and zoomed in
+const ENVY = 1.55, YIN = 0.12;
+const P0 = 2 * (PULL0 - YIN) / (PULL1 - YIN) - 1; // where the shake leaves the card
+const lerp = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+function pose(P, t){
+  // 1. pulling out of the upside-down envelope (or tucking back in)
+  const a = clamp((P + 1) / 2, 0, 1), ly = lerp(YIN, PULL1, a);
+  let x = 0, y = ENVY - ly, z = 0, rz = Math.PI + Math.sin(t * 1.4) * .03 * (1 - a), rx = 0, ry = 0;
+  // 2. turning upright while the envelope floats away
+  const b = smooth(clamp(P - 1, 0, 1));
+  y = lerp(y, START.y, b); z = lerp(z, START.z, b); rz = lerp(rz, Math.PI * 2, b);
+  env.position.y = lerp(ENVY, 6, b * b); env.visible = b < .99;
+  // 3. opening the cover and zooming in
+  const e = smooth(clamp(P - 2, 0, 1));
+  const fitD = Math.max(2 * CH / (0.74 * TAN), LW / (0.8 * TAN * camera.aspect)); // leave snow visible around it
+  y = lerp(y, -CH/2, e); z = lerp(z, camera.position.z - fitD, e);
+  rx = Math.sin(e * Math.PI) * 0.35 + b * (1 - e) * Math.sin(t * .9) * .04;
+  ry = b * (1 - e) * Math.sin(t * .7) * .06;
+  // 4. lean in to read the handwriting: the note panel fills the width
+  const f = smooth(clamp(P - 3, 0, 1));
+  const readD = Math.max(LW / (0.94 * TAN * camera.aspect), CH / (0.9 * TAN));
+  y = lerp(y, -0.2, f); z = lerp(z, camera.position.z - readD, f); rx *= 1 - f;
+  card.position.set(x, y, z); card.rotation.set(rx, ry, rz); hinge.rotation.x = -Math.PI * e;
+  if (e > .02){ sceneT = t; paintPhoto(); } // the robot dances while the card is open
+  hint(P < .95 ? 'Swipe up to pull out the card' : P < 1.95 ? '' : P < 2.97 ? 'Swipe up to open it' : P < 3.97 ? 'Swipe up to read it' : 'Swipe down to close it');
+  $('again').hidden = P < 3.97; $('help').hidden = P >= 3.97; 
+}
+
+// swipe up / scroll down moves forward; the other way rewinds
+let lastY = null;
+function nudge(d){ if (phase === 'scrub') goal = clamp(goal + d / 900, -1, 4); }
+addEventListener('wheel', e => nudge(e.deltaY), {passive:true});
+canvas.addEventListener('pointerdown', e => { lastY = e.clientY; });
+addEventListener('pointermove', e => { if (lastY === null) return; nudge((lastY - e.clientY) * 2.2); lastY = e.clientY; });
+addEventListener('pointerup', () => { lastY = null; });
+addEventListener('pointercancel', () => { lastY = null; });
+$('help').addEventListener('click', () => { const o = {v:goal}; gsap.to(o, {v:4, duration:5, ease:'sine.inOut', onUpdate:() => { goal = Math.max(goal, o.v); }}); });
+$('tap').addEventListener('click', play);
+$('again').addEventListener('click', () => { reset(); play(); });
+
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+function frame(){
+  const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
+  for (let i = 0; i < AMB; i++){
+    amb[i*3+1] -= ambV[i] * dt; amb[i*3] += Math.sin(t * .6 + i) * .08 * dt;
+    if (amb[i*3+1] < -7){ amb[i*3+1] = 7; amb[i*3] = (Math.random()-.5)*16; }
+  }
+  ambGeo.attributes.position.needsUpdate = true;
+  if (emitRate){ emitAcc += emitRate * dt; const n = emitAcc | 0; if (n){ emit(n); emitAcc -= n; } }
+  for (let i = 0; i < BN; i++){
+    if (bp[i*3+1] < -50) continue;
+    bv[i*3] *= .985; bv[i*3+2] *= .985;
+    bv[i*3+1] += (-0.55 - bv[i*3+1]) * 1.6 * dt;
+    bp[i*3] += (bv[i*3] + Math.sin(t * 1.3 + i) * .15) * dt;
+    bp[i*3+1] += bv[i*3+1] * dt; bp[i*3+2] += bv[i*3+2] * dt;
+    if (bp[i*3+1] < -8) bp[i*3+1] = -999;
+  }
+  bGeo.attributes.position.needsUpdate = true;
+
+  if (phase === 'idle') env.position.y = Math.sin(t * 1.1) * .06;
+  if (phase === 'scrub'){ prog += (goal - prog) * Math.min(1, dt * 6); pose(prog, t); }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+reset(); frame();
+}
+</script>
+</body>
+</html>
