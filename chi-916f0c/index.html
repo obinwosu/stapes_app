@@ -387,7 +387,7 @@ function waiting(){ $('tap').hidden = true; hint(''); $('songlbl').classList.add
 function begin(){
   if (began) return; began = true;
   $('song').classList.remove('center'); $('songlbl').classList.remove('center'); $('songlbl').style.opacity = 0; $('skip').hidden = true;
-  gsap.to(DROP, {y:0, duration:1.4, ease:'power3.out', onComplete:() => { $('tap').hidden = false; hint('Tap the seal to open'); }});
+  gsap.to(DROP, {y:0, duration:1.4, ease:'power3.out', onComplete:() => { setTimeout(play, 350); }}); /* pressing play runs the whole opening */
 }
 window.onSpotPlay = begin;
 $('skip').addEventListener('click', begin);
