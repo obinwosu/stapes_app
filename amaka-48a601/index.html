@@ -35,7 +35,14 @@ button{font:inherit;cursor:pointer}
 <button id="help" class="pill" hidden>Do it for me</button>
 <button id="again" class="pill" hidden>Play again</button>
 <div id="song" hidden><div id="spot"></div></div>
-<script>window.onSpotifyIframeApiReady = api => api.createController(document.getElementById("spot"), {uri:"spotify:track:6UMqwvwPmgr2oql5Bse9E4", width:"100%", height:80}, c => { window.spot = c; });</script>
+<script>window.onSpotifyIframeApiReady = api => api.createController(document.getElementById("spot"), {uri:"spotify:track:6UMqwvwPmgr2oql5Bse9E4", width:"100%", height:80}, c => {
+  window.spot = c; let last = 0;
+  // loop the song: when it reaches the end, start it again
+  c.addListener("playback_update", e => { const d = e.data; if (!d || !d.duration) return;
+    if (d.isPaused && last > d.duration - 1500 && d.position < 1000) { c.seek(0); c.resume(); }
+    else if (!d.isPaused && d.position >= d.duration - 400) { c.seek(0); }
+    last = d.position; });
+});</script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -298,7 +305,10 @@ function play(){
   // the card slips halfway out and the music begins
     .to(card.position, {y:PULL0, duration:.9, ease:'power2.out'})
     .call(() => { emitRate = 25; startMusic(); }, null, '<0.3')
-    .call(() => { emitRate = 0; scene.attach(card); phase = 'scrub'; goal = prog = P0; $('help').hidden = false; }, null, '+=0.6');
+    .call(() => { emitRate = 0; scene.attach(card); phase = 'auto'; goal = prog = P0;
+      // the card drops the rest of the way out and turns right side up by itself
+      const o = {v:P0}; gsap.to(o, {v:2, duration:2.4, ease:'power1.inOut', onUpdate:() => { prog = goal = o.v; }, onComplete:() => { phase = 'scrub'; $('help').hidden = false; }});
+    }, null, '+=0.3');
 }
 
 // After the shake, one scroll position P drives everything, both ways:
@@ -327,13 +337,13 @@ function pose(P, t){
   y = lerp(y, -0.2, f); z = lerp(z, camera.position.z - readD, f); rx *= 1 - f;
   card.position.set(x, y, z); card.rotation.set(rx, ry, rz); hinge.rotation.x = -Math.PI * e;
   if (e > .02){ sceneT = t; paintPhoto(); } // the robot dances while the card is open
-  hint(P < .95 ? 'Swipe up to pull out the card' : P < 1.95 ? '' : P < 2.97 ? 'Swipe up to open it' : P < 3.97 ? 'Swipe up to read it' : 'Swipe down to close it');
-  $('again').hidden = P < 3.97; $('help').hidden = P >= 3.97; 
+  hint(phase === 'auto' ? '' : P < .95 ? 'Swipe up to pull it out' : P < 1.95 ? '' : P < 2.97 ? 'Swipe up to open it' : P < 3.97 ? 'Swipe up to read it' : 'Swipe down to close it');
+  $('again').hidden = P < 3.97; $('help').hidden = phase === 'auto' || P >= 3.97; 
 }
 
 // swipe up / scroll down moves forward; the other way rewinds
 let lastY = null;
-function nudge(d){ if (phase === 'scrub') goal = clamp(goal + d / 900, -1, 4); }
+function nudge(d){ if (phase === 'scrub') goal = clamp(goal + d / 550, -1, 4); /* a thumb swipe moves about half a stage or more */ }
 addEventListener('wheel', e => nudge(e.deltaY), {passive:true});
 canvas.addEventListener('pointerdown', e => { lastY = e.clientY; });
 addEventListener('pointermove', e => { if (lastY === null) return; nudge((lastY - e.clientY) * 2.2); lastY = e.clientY; });
@@ -365,6 +375,7 @@ function frame(){
   bGeo.attributes.position.needsUpdate = true;
 
   if (phase === 'idle') env.position.y = Math.sin(t * 1.1) * .06;
+  if (phase === 'auto') pose(prog, t);
   if (phase === 'scrub'){ prog += (goal - prog) * Math.min(1, dt * 6); pose(prog, t); }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
