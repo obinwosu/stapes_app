@@ -26,7 +26,7 @@ button{font:inherit;cursor:pointer}
 #sound{top:14px;right:14px}
 #help{left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 40px)}
 #again{top:14px;left:14px}
-#song{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 96px);width:min(380px,92vw);height:80px;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px #0008}#song[hidden]{display:none}
+#song{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 96px);width:min(380px,92vw);height:80px;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px #0008;transition:transform .8s ease}#song:not(.up){transform:translate(-50%,240px)}
 </style>
 <canvas id="stage"></canvas>
 <button id="tap" aria-label="Open the envelope"></button>
@@ -34,13 +34,14 @@ button{font:inherit;cursor:pointer}
 <button id="sound" class="pill" aria-pressed="true" hidden>Sound on</button>
 <button id="help" class="pill" hidden>Do it for me</button>
 <button id="again" class="pill" hidden>Play again</button>
-<div id="song" hidden><div id="spot"></div></div>
+<div id="song"><div id="spot"></div></div>
 <script>window.onSpotifyIframeApiReady = api => api.createController(document.getElementById("spot"), {uri:"spotify:track:0ccCwNzXvr1Yoz91vKz31Z", width:"100%", height:80}, c => {
   window.spot = c; let last = 0;
   // loop the song: when it reaches the end, start it again
   c.addListener("playback_update", e => { const d = e.data; if (!d || !d.duration) return;
     if (d.isPaused && last > d.duration - 1500 && d.position < 1000) { c.seek(0); c.resume(); }
     else if (!d.isPaused && d.position >= d.duration - 400) { c.seek(0); }
+    if (!d.isPaused && d.position > 0 && !window.spotPlaying){ window.spotPlaying = true; window.onSpotPlay && window.onSpotPlay(); }
     last = d.position; });
 });</script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
@@ -254,16 +255,15 @@ function phrase(){
   chime(t, 329.6, .07); chime(t + 1.68, 293.7, .07);
 }
 function startMusic(){
-  $('song').hidden = false; try { window.spot && window.spot.play(); } catch (e) {}
-  return;
-  if (!ac) return;
+  $('song').classList.add('up'); try { window.spot && !window.spotPlaying && window.spot.resume(); } catch (e) {}
+  if (window.spotPlaying || !ac) return;
   master.gain.cancelScheduledValues(ac.currentTime);
   master.gain.setValueAtTime(.0001, ac.currentTime);
   master.gain.exponentialRampToValueAtTime(muted ? .0001 : .8, ac.currentTime + 2);
   phrase(); clearInterval(loop); loop = setInterval(phrase, 3600);
   $('sound').hidden = false;
 }
-function stopMusic(){ $('song').hidden = true; try { window.spot && window.spot.pause(); } catch (e) {} if (!ac) return; clearInterval(loop); master.gain.setTargetAtTime(.0001, ac.currentTime, .1); }
+function stopMusic(){ $('song').classList.remove('up'); try { window.spot && window.spot.pause(); } catch (e) {} window.spotPlaying = false; if (!ac) return; clearInterval(loop); master.gain.setTargetAtTime(.0001, ac.currentTime, .1); }
 $('sound').addEventListener('click', () => {
   muted = !muted; $('sound').textContent = muted ? 'Sound off' : 'Sound on'; $('sound').setAttribute('aria-pressed', String(!muted));
   if (master) master.gain.setTargetAtTime(muted ? .0001 : .8, ac.currentTime, .2);
@@ -281,7 +281,7 @@ function reset(){
   env.position.set(0, 0, 0); env.rotation.set(-0.12, 0, 0); env.scale.set(1, 1, 1); env.visible = true;
   flapPivot.position.set(0, H/2, 0.06); flapPivot.rotation.set(0, 0, 0);
   seal.position.set(0, H/2 - H*0.53, 0.12); seal.rotation.set(0, 0, 0); seal.scale.set(1, 1, 1); seal.visible = true;
-  env.add(card); card.position.set(0, -0.06, 0); card.rotation.set(0, 0, 0); hinge.rotation.x = 0;
+  env.add(card); card.position.set(0, -0.06, 0); card.rotation.set(0, 0, Math.PI); /* tucked in upside down, so the flip leaves it upright */ hinge.rotation.x = 0;
   resetBurst(); emitRate = 0; stopMusic();
   hint('Tap the seal to open'); $('help').hidden = $('again').hidden = true; $('tap').hidden = false;
 }
@@ -289,7 +289,7 @@ function reset(){
 function play(){
   if (phase !== 'idle') return;
   phase = 'intro'; $('tap').hidden = true; hint('');
-  unlockAudio();
+  unlockAudio(); try { window.spot && window.spot.play(); } catch (e) {}
   if (reduce){ env.rotation.set(0, 0, Math.PI); env.position.y = ENVY; flapPivot.rotation.x = -Math.PI + .05; flapPivot.position.z = -.06; seal.visible = false; scene.attach(card); startMusic(); phase = 'scrub'; goal = prog = 2; $('help').hidden = false; return; }
   gsap.timeline()
   // seal rips off
@@ -331,7 +331,7 @@ const lerp = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math
 function pose(P, t){
   // 1. pulling out of the upside-down envelope (or tucking back in)
   const a = clamp((P + 1) / 2, 0, 1), ly = lerp(YIN, PULL1, a);
-  let x = 0, y = ENVY - ly, z = 0, rz = Math.PI + Math.sin(t * 1.4) * .03 * (1 - a), rx = 0, ry = 0;
+  let x = 0, y = ENVY - ly, z = 0, rz = Math.PI * 2 + Math.sin(t * 1.4) * .03 * (1 - a), rx = 0, ry = 0;
   // 2. turning upright while the envelope floats away
   const b = smooth(clamp(P - 1, 0, 1));
   y = lerp(y, START.y, b); z = lerp(z, START.z, b); rz = lerp(rz, Math.PI * 2, b);
@@ -362,6 +362,7 @@ addEventListener('pointerup', () => { lastY = null; });
 addEventListener('pointercancel', () => { lastY = null; });
 $('help').addEventListener('click', () => { const o = {v:goal}; gsap.to(o, {v:4, duration:5, ease:'sine.inOut', onUpdate:() => { goal = Math.max(goal, o.v); }}); });
 $('tap').addEventListener('click', play);
+window.onSpotPlay = () => { if (ac){ clearInterval(loop); master.gain.setTargetAtTime(.0001, ac.currentTime, .2); } $('sound').hidden = true; };
 $('again').addEventListener('click', () => { reset(); play(); });
 
 

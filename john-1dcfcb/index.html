@@ -271,7 +271,7 @@ function reset(){
   env.position.set(0, 0, 0); env.rotation.set(-0.12, 0, 0); env.scale.set(1, 1, 1); env.visible = true;
   flapPivot.position.set(0, H/2, 0.06); flapPivot.rotation.set(0, 0, 0);
   seal.position.set(0, H/2 - H*0.53, 0.12); seal.rotation.set(0, 0, 0); seal.scale.set(1, 1, 1); seal.visible = true;
-  env.add(card); card.position.set(0, -0.06, 0); card.rotation.set(0, 0, 0); hinge.rotation.x = 0;
+  env.add(card); card.position.set(0, -0.06, 0); card.rotation.set(0, 0, Math.PI); /* tucked in upside down, so the flip leaves it upright */ hinge.rotation.x = 0;
   resetBurst(); emitRate = 0; stopMusic();
   hint('Tap the seal to open'); $('help').hidden = $('again').hidden = true; $('tap').hidden = false;
 }
@@ -321,7 +321,7 @@ const lerp = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math
 function pose(P, t){
   // 1. pulling out of the upside-down envelope (or tucking back in)
   const a = clamp((P + 1) / 2, 0, 1), ly = lerp(YIN, PULL1, a);
-  let x = 0, y = ENVY - ly, z = 0, rz = Math.PI + Math.sin(t * 1.4) * .03 * (1 - a), rx = 0, ry = 0;
+  let x = 0, y = ENVY - ly, z = 0, rz = Math.PI * 2 + Math.sin(t * 1.4) * .03 * (1 - a), rx = 0, ry = 0;
   // 2. turning upright while the envelope floats away
   const b = smooth(clamp(P - 1, 0, 1));
   y = lerp(y, START.y, b); z = lerp(z, START.z, b); rz = lerp(rz, Math.PI * 2, b);
