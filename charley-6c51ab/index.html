@@ -26,7 +26,7 @@ button{font:inherit;cursor:pointer}
 #sound{top:14px;right:14px}
 #help{left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 40px)}
 #again{top:14px;left:14px}
-#song{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 96px);width:min(380px,92vw);height:80px;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px #0008;transition:transform .8s ease}#song:not(.up){transform:translate(-50%,240px)}
+#song{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 96px);width:min(380px,92vw);height:80px;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px #0008;transition:transform .8s ease}#song:not(.up){transform:translate(-50%,240px)}#songlbl{position:fixed;left:0;right:0;text-align:center;bottom:calc(max(28px,env(safe-area-inset-bottom)) + 182px);font-size:13px;opacity:.75;transition:opacity .6s}
 </style>
 <canvas id="stage"></canvas>
 <button id="tap" aria-label="Open the envelope"></button>
@@ -34,14 +34,14 @@ button{font:inherit;cursor:pointer}
 <button id="sound" class="pill" aria-pressed="true" hidden>Sound on</button>
 <button id="help" class="pill" hidden>Do it for me</button>
 <button id="again" class="pill" hidden>Play again</button>
-<div id="song"><div id="spot"></div></div>
+<div id="songlbl">Tap ▶ for music</div><div id="song" class="up"><div id="spot"></div></div>
 <script>window.onSpotifyIframeApiReady = api => api.createController(document.getElementById("spot"), {uri:"spotify:track:0ccCwNzXvr1Yoz91vKz31Z", width:"100%", height:80}, c => {
   window.spot = c; let last = 0;
   // loop the song: when it reaches the end, start it again
   c.addListener("playback_update", e => { const d = e.data; if (!d || !d.duration) return;
     if (d.isPaused && last > d.duration - 1500 && d.position < 1000) { c.seek(0); c.resume(); }
     else if (!d.isPaused && d.position >= d.duration - 400) { c.seek(0); }
-    if (!d.isPaused && d.position > 0 && !window.spotPlaying){ window.spotPlaying = true; window.onSpotPlay && window.onSpotPlay(); }
+    if (!d.isPaused && d.position > 0 && !window.spotPlaying){ window.spotPlaying = true; window.onSpotPlay && window.onSpotPlay(); const l = document.getElementById("songlbl"); if (l) l.style.opacity = 0; }
     last = d.position; });
 });</script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
@@ -288,7 +288,7 @@ function reset(){
 function play(){
   if (phase !== 'idle') return;
   phase = 'intro'; $('tap').hidden = true; hint('');
-  try { if (!window.spotPlaying && window.spot) window.spot.play(); } catch (e) {} $('song').classList.add('up');
+  try { if (!window.spotPlaying && window.spot) window.spot.play(); } catch (e) {}
   if (reduce){ env.rotation.set(0, 0, Math.PI); env.position.y = ENVY; flapPivot.rotation.x = -Math.PI + .05; flapPivot.position.z = -.06; seal.visible = false; scene.attach(card); phase = 'scrub'; goal = prog = 2; $('help').hidden = false; return; }
   gsap.timeline()
   // seal rips off

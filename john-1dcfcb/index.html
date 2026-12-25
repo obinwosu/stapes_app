@@ -279,7 +279,7 @@ function reset(){
 function play(){
   if (phase !== 'idle') return;
   phase = 'intro'; $('tap').hidden = true; hint('');
-  unlockAudio(); if (!loop) startMusic(); /* music starts on the tap and loops on its own */
+  /* MUSIC */
   if (reduce){ env.rotation.set(0, 0, Math.PI); env.position.y = ENVY; flapPivot.rotation.x = -Math.PI + .05; flapPivot.position.z = -.06; seal.visible = false; scene.attach(card); phase = 'scrub'; goal = prog = 2; $('help').hidden = false; return; }
   gsap.timeline()
   // seal rips off
