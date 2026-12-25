@@ -26,7 +26,7 @@ button{font:inherit;cursor:pointer}
 #sound{top:14px;right:14px}
 #help{left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 40px)}
 #again{top:14px;left:14px}
-#song{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 96px);width:min(380px,92vw);height:80px;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px #0008;transition:transform .8s ease}#song:not(.up){transform:translate(-50%,240px)}#songlbl{position:fixed;left:0;right:0;text-align:center;bottom:calc(max(28px,env(safe-area-inset-bottom)) + 182px);font-size:13px;opacity:.75;transition:opacity .6s}
+#song{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 96px);width:min(380px,92vw);height:80px;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px #0008;transition:transform .8s ease}#song:not(.up){transform:translate(-50%,240px)}#song{transition:transform .8s ease,bottom .9s ease}#song.center{bottom:calc(50% - 40px)}#songlbl.center{bottom:calc(50% + 56px)!important;font-size:18px!important;opacity:.95!important}#skip{left:50%;transform:translateX(-50%);bottom:max(24px,env(safe-area-inset-bottom))}#skip[hidden]{display:none}#songlbl{position:fixed;left:0;right:0;text-align:center;bottom:calc(max(28px,env(safe-area-inset-bottom)) + 182px);font-size:13px;opacity:.75;transition:opacity .6s}
 </style>
 <canvas id="stage"></canvas>
 <button id="tap" aria-label="Open the envelope"></button>
@@ -34,7 +34,8 @@ button{font:inherit;cursor:pointer}
 <button id="sound" class="pill" aria-pressed="true" hidden>Sound on</button>
 <button id="help" class="pill" hidden>Do it for me</button>
 <button id="again" class="pill" hidden>Play again</button>
-<div id="songlbl">Tap ▶ for music</div><div id="song" class="up"><div id="spot"></div></div>
+<button id="skip" class="pill">Open without music</button>
+<div id="songlbl">Press play to begin</div><div id="song" class="up center"><div id="spot"></div></div>
 <script>window.onSpotifyIframeApiReady = api => api.createController(document.getElementById("spot"), {uri:"spotify:track:21UQM0c5gStMDDtICbeGWf", width:"100%", height:80}, c => {
   window.spot = c; let last = 0;
   // loop the song: when it reaches the end, start it again
@@ -374,13 +375,23 @@ function frame(){
   }
   bGeo.attributes.position.needsUpdate = true;
 
-  if (phase === 'idle') env.position.y = Math.sin(t * 1.1) * .06;
+  if (phase === 'idle') env.position.y = Math.sin(t * 1.1) * .06 + DROP.y;
   if (phase === 'auto') pose(prog, t);
   if (phase === 'scrub'){ prog += (goal - prog) * Math.min(1, dt * 6); pose(prog, t); }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-reset(); frame();
+const DROP = {y:7}; let began = false;
+// until they press play, show only the player; the envelope waits off screen
+function waiting(){ $('tap').hidden = true; hint(''); $('songlbl').classList.add('center'); }
+function begin(){
+  if (began) return; began = true;
+  $('song').classList.remove('center'); $('songlbl').classList.remove('center'); $('songlbl').style.opacity = 0; $('skip').hidden = true;
+  gsap.to(DROP, {y:0, duration:1.4, ease:'power3.out', onComplete:() => { $('tap').hidden = false; hint('Tap the seal to open'); }});
+}
+window.onSpotPlay = begin;
+$('skip').addEventListener('click', begin);
+reset(); waiting(); frame();
 }
 </script>
 </body>
