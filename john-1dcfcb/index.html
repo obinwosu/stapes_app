@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Merry Christmas, John</title>
-<meta name="claude:search" content="An interactive digital Christmas thank-you card. A white envelope with a red wax seal sits in falling snow; tapping rips the seal, opens the flap, turns the envelope over and shakes out snow and a thank-you card. Swiping pulls the card out, then opens it at the pace of the swipe, zooming in on a glowing snowy cabin and a handwritten note inside, with a soft carol playing. Similar to an animated e-card or greeting card.">
+<meta name="claude:search" content="An interactive digital Christmas thank-you card. A white envelope with a red wax seal sits in falling snow; tapping rips the seal, opens the flap, turns the envelope over and shakes out snow and a thank-you card. Swiping pulls the card out, then opens it at the pace of the swipe, zooming in on a glowing snowy cabin and a handwritten note inside, with a link to play a song. Similar to an animated e-card or greeting card.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -26,7 +26,7 @@ button{font:inherit;cursor:pointer}
 #sound{top:14px;right:14px}
 #help{left:50%;transform:translateX(-50%);bottom:max(28px,env(safe-area-inset-bottom))}
 #again{left:50%;transform:translateX(-50%);bottom:max(28px,env(safe-area-inset-bottom))}
-#song{bottom:calc(max(28px,env(safe-area-inset-bottom)) + 96px);left:50%;transform:translateX(-50%);display:flex;align-items:center;text-decoration:none;white-space:nowrap}#song[hidden]{display:none}
+#song{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 96px);width:min(380px,92vw);height:80px;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px #0008;transition:transform .8s ease}#song:not(.up){transform:translate(-50%,240px)}#song{transition:transform .8s ease,bottom .9s ease}#song.center{bottom:calc(50% - 40px)}#songlbl.center{bottom:calc(50% + 56px)!important;font-size:18px!important;opacity:.95!important}#skip{left:50%;transform:translateX(-50%);bottom:max(24px,env(safe-area-inset-bottom))}#skip[hidden]{display:none}#songlbl{position:fixed;left:0;right:0;text-align:center;bottom:calc(max(28px,env(safe-area-inset-bottom)) + 182px);font-size:13px;opacity:.75;transition:opacity .6s}
 </style>
 <canvas id="stage"></canvas>
 <button id="tap" aria-label="Open the envelope"></button>
@@ -34,7 +34,18 @@ button{font:inherit;cursor:pointer}
 <button id="sound" class="pill" aria-pressed="true" hidden>Sound on</button>
 <button id="help" class="pill" hidden>Do it for me</button>
 <button id="again" class="pill" hidden>Play again</button>
-
+<button id="skip" class="pill">Open without music</button>
+<div id="songlbl">Press play to begin</div><div id="song" class="up center"><div id="spot"></div></div>
+<script>window.onSpotifyIframeApiReady = api => api.createController(document.getElementById("spot"), {uri:"spotify:track:2stkLJ0JNcXkIRDNF3ld6c", width:"100%", height:80}, c => {
+  window.spot = c; let last = 0;
+  // loop the song: when it reaches the end, start it again
+  c.addListener("playback_update", e => { const d = e.data; if (!d || !d.duration) return;
+    if (d.isPaused && last > d.duration - 1500 && d.position < 1000) { c.seek(0); c.resume(); }
+    else if (!d.isPaused && d.position >= d.duration - 400) { c.seek(0); }
+    if (!d.isPaused && d.position > 0 && !window.spotPlaying){ window.spotPlaying = true; window.onSpotPlay && window.onSpotPlay(); const l = document.getElementById("songlbl"); if (l) l.style.opacity = 0; }
+    last = d.position; });
+});</script>
+<script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
@@ -279,7 +290,7 @@ function reset(){
 function play(){
   if (phase !== 'idle') return;
   phase = 'intro'; $('tap').hidden = true; hint('');
-  /* MUSIC */
+  try { if (!window.spotPlaying && window.spot) window.spot.play(); } catch (e) {}
   if (reduce){ env.rotation.set(0, 0, Math.PI); env.position.y = ENVY; flapPivot.rotation.x = -Math.PI + .05; flapPivot.position.z = -.06; seal.visible = false; scene.attach(card); phase = 'scrub'; goal = prog = 2; $('help').hidden = false; return; }
   gsap.timeline()
   // seal rips off
@@ -352,6 +363,7 @@ addEventListener('pointerup', () => { lastY = null; });
 addEventListener('pointercancel', () => { lastY = null; });
 $('help').addEventListener('click', () => { const o = {v:goal}; gsap.to(o, {v:4, duration:5, ease:'sine.inOut', onUpdate:() => { goal = Math.max(goal, o.v); }}); });
 $('tap').addEventListener('click', play);
+window.onSpotPlay = () => { if (ac){ clearInterval(loop); master.gain.setTargetAtTime(.0001, ac.currentTime, .2); } $('sound').hidden = true; };
 $('again').addEventListener('click', () => { reset(); play(); });
 
 
@@ -375,13 +387,23 @@ function frame(){
   }
   bGeo.attributes.position.needsUpdate = true;
 
-  if (phase === 'idle') env.position.y = Math.sin(t * 1.1) * .06;
+  if (phase === 'idle') env.position.y = Math.sin(t * 1.1) * .06 + DROP.y;
   if (phase === 'auto') pose(prog, t);
   if (phase === 'scrub'){ prog += (goal - prog) * Math.min(1, dt * 6); pose(prog, t); }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-reset(); frame();
+const DROP = {y:7}; let began = false;
+// until they press play, show only the player; the envelope waits off screen
+function waiting(){ $('tap').hidden = true; hint(''); $('songlbl').classList.add('center'); }
+function begin(){
+  if (began) return; began = true;
+  $('song').classList.remove('center'); $('songlbl').classList.remove('center'); $('songlbl').style.opacity = 0; $('skip').hidden = true;
+  gsap.to(DROP, {y:0, duration:1.4, ease:'power3.out', onComplete:() => { setTimeout(play, 350); }}); /* pressing play runs the whole opening */
+}
+window.onSpotPlay = begin;
+$('skip').addEventListener('click', begin);
+reset(); waiting(); frame();
 }
 </script>
 </body>
